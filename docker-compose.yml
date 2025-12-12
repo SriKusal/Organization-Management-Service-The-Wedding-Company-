@@ -1,0 +1,81 @@
+version: '3.8'
+
+services:
+  # Organization Management Service
+  organization-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: production
+    ports:
+      - "8000:8000"
+    environment:
+      - ENVIRONMENT=production
+      - MONGODB_URL=mongodb://mongodb:27017
+      - DATABASE_NAME=organization_management
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-your-super-secure-secret-key}
+      - LOG_LEVEL=INFO
+    depends_on:
+      - mongodb
+    networks:
+      - app-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import requests; requests.get('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # MongoDB Database
+  mongodb:
+    image: mongo:7.0
+    ports:
+      - "27017:27017"
+    environment:
+      - MONGO_INITDB_ROOT_USERNAME=${MONGO_ROOT_USERNAME:-admin}
+      - MONGO_INITDB_ROOT_PASSWORD=${MONGO_ROOT_PASSWORD:-password}
+      - MONGO_INITDB_DATABASE=organization_management
+    volumes:
+      - mongodb_data:/data/db
+      - ./mongo-init.js:/docker-entrypoint-initdb.d/mongo-init.js:ro
+    networks:
+      - app-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Development service (for local development)
+  organization-service-dev:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: builder
+    ports:
+      - "8001:8000"
+    environment:
+      - ENVIRONMENT=development
+      - MONGODB_URL=mongodb://mongodb:27017
+      - DATABASE_NAME=organization_management_dev
+      - DEBUG=true
+      - RELOAD=true
+    depends_on:
+      - mongodb
+    networks:
+      - app-network
+    volumes:
+      - .:/app
+    command: ["python", "run_server.py"]
+    profiles:
+      - dev
+
+volumes:
+  mongodb_data:
+
+networks:
+  app-network:
+    driver: bridge
